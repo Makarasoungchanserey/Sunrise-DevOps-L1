@@ -142,26 +142,44 @@ while true; do
 done
 ok "token 1 works for ${OWNER}/${REPO} (user ${GH_USER})"
 
+extra_scopes() {   # $1: allowed scopes, $2: the token's scopes (both comma lists) -> prints the others
+  local out="" sc IFS=,
+  for sc in $2; do
+    [[ ",$1," == *",${sc},"* ]] || out="${out:+${out}, }${sc}"
+  done
+  printf '%s' "${out}"
+}
+
 while true; do
   ask_secret GH_PUSH "Token 2, sunrise-ghcr-push (ghp_...)"
   read -r code scopes _ <<< "$(gh_get "${GH_PUSH}" /user)"
   if [[ ${code} != 200 ]]; then refused "${GH_PUSH}" ghp_ "${code}"; continue; fi
-  if [[ ",${scopes}," == *",write:packages,"* ]]; then break; fi
-  echo "    This token lacks write:packages (it has: ${scopes}). Make one with write:packages, then paste it."
+  if [[ ",${scopes}," != *",write:packages,"* ]]; then
+    echo "    This token lacks write:packages (it has: ${scopes}). Make one with write:packages, then paste it."
+    continue
+  fi
+  extra="$(extra_scopes "write:packages,read:packages" "${scopes}")"
+  [[ -z ${extra} ]] && break
+  echo "    This token can also do: ${extra}."
+  echo "    Jenkins needs only write:packages; a narrower token limits the damage if it ever leaks."
+  read -r -p "    Use it anyway? [y/N] " answer
+  [[ ${answer} == [yY] ]] && break
 done
-if [[ ",${scopes}," == *",repo,"* ]]; then warn "token 2 also has the broad 'repo' scope; consider a new token with write:packages only"; fi
 ok "token 2 has write:packages"
 
 while true; do
   ask_secret GH_PULL "Token 3, sunrise-ghcr-pull (ghp_...)"
   read -r code scopes _ <<< "$(gh_get "${GH_PULL}" /user)"
   if [[ ${code} != 200 ]]; then refused "${GH_PULL}" ghp_ "${code}"; continue; fi
-  if [[ ",${scopes}," == *",read:packages,"* ]]; then break; fi
-  echo "    This token lacks read:packages (it has: ${scopes}). Make one with read:packages, then paste it."
+  [[ ${scopes} == "read:packages" ]] && break
+  if [[ ",${scopes}," != *",read:packages,"* && ",${scopes}," != *",write:packages,"* ]]; then
+    echo "    This token cannot read packages (it has: ${scopes}). Make one with read:packages, then paste it."
+  else
+    echo "    This token can do more than pull images: $(extra_scopes "read:packages" "${scopes}")."
+    echo "    The pull token is handed to the Swarm nodes, so it must have read:packages and nothing else."
+    echo "    Make one here, then paste it: ${pull_url}"
+  fi
 done
-if [[ ",${scopes}," == *",write:packages,"* || ",${scopes}," == *",repo,"* ]]; then
-  warn "token 3 can do more than pull images (scopes: ${scopes}); read:packages alone is enough"
-fi
 ok "token 3 has read:packages"
 
 step "Passwords"
