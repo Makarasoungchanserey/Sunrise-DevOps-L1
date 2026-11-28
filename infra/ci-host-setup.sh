@@ -31,6 +31,8 @@ require_root
 require_ubuntu
 [[ ${TRIVY_VERSION} != "0.69.4" ]] || die "Trivy 0.69.4 was a malicious release (CVE-2026-33634); pick another version"
 [[ ${JENKINS_PORT} =~ ^[0-9]{2,5}$ ]] || die "JENKINS_PORT must be a port number"
+ip_re='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
+[[ ${SWARM_LEADER_IP} =~ ${ip_re} ]] || die "SWARM_LEADER_IP must be an IPv4 address"
 [[ ${JENKINS_PORT} != "8080" && ${JENKINS_PORT} != "8081" ]] \
   || die "JENKINS_PORT ${JENKINS_PORT} clashes with the app: Swarm publishes 8080 and 8081 on every node"
 # shellcheck disable=SC1091
@@ -134,6 +136,27 @@ if (!labels.contains('docker')) {
 EOF
 chown jenkins:jenkins /var/lib/jenkins/init.groovy.d/10-builtin-node-label.groovy
 ok "applied at every Jenkins start"
+
+step "Jenkins global variable SWARM_LEADER_IP=${SWARM_LEADER_IP}"
+# The Jenkinsfile deploys to env.SWARM_LEADER_IP, so the same pipeline works on AWS and on local VMs.
+cat > /var/lib/jenkins/init.groovy.d/20-swarm-leader-ip.groovy <<EOF
+// Written by infra/ci-host-setup.sh: the Swarm leader the pipeline deploys to.
+import hudson.slaves.EnvironmentVariablesNodeProperty
+import jenkins.model.Jenkins
+def jenkins = Jenkins.get()
+def props = jenkins.globalNodeProperties
+def envProp = props.get(EnvironmentVariablesNodeProperty)
+if (envProp == null) {
+  envProp = new EnvironmentVariablesNodeProperty()
+  props.add(envProp)
+}
+if (envProp.envVars.get('SWARM_LEADER_IP') != '${SWARM_LEADER_IP}') {
+  envProp.envVars.put('SWARM_LEADER_IP', '${SWARM_LEADER_IP}')
+  jenkins.save()
+}
+EOF
+chown jenkins:jenkins /var/lib/jenkins/init.groovy.d/20-swarm-leader-ip.groovy
+ok "set at every Jenkins start (Manage Jenkins -> System -> Global properties)"
 
 step ".NET 10 SDK and SonarScanner for .NET ${SONARSCANNER_VERSION}"
 if ! apt-cache show dotnet-sdk-10.0 >/dev/null 2>&1; then
@@ -246,7 +269,7 @@ elif ssh-keyscan -T 5 -t ed25519 "${SWARM_LEADER_IP}" > "${keydir}/leader_hostke
   ok "leader host key trusted: $(ssh-keygen -lf "${keydir}/leader_hostkey" | awk '{print $2}')"
   echo "    Compare with the leader: sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
 else
-  warn "could not reach ${SWARM_LEADER_IP}:22; allow SSH from this host's private IP in the leader's security group, then rerun"
+  warn "could not reach ${SWARM_LEADER_IP}:22; the leader must accept SSH from this host (on AWS: its security group), then rerun"
 fi
 chown jenkins:jenkins "${known}"
 chmod 600 "${known}"

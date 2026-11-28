@@ -22,3 +22,4 @@ secrets/
 *.key
 .env
 bootstrap.log
+local-vms.env

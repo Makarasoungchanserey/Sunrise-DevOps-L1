@@ -15,6 +15,7 @@
 # It holds no secrets: the API keys stay in a root-only file on the leader, and the swarm join
 # token goes straight from the leader to worker1 without being printed.
 #
+# For VMs on your Mac, run infra/local-vms.sh instead: it creates them and then calls this script.
 # Optional: SSH_USER=ubuntu LEADER=44.204.103.75 WORKER=3.85.110.123 LEADER_PRIVATE_IP=10.0.0.110
 #           BRANCH=<branch the servers check out; default: the branch this clone is on>
 # Works with the bash 3.2 that ships with macOS.
@@ -94,13 +95,13 @@ if remote "${WORKER}" "sudo ssh -i /root/sunrise-deploy-key/id_ed25519 -o Identi
      deploy@${LEADER_PRIVATE_IP} docker node ls" ; then
   echo "  deploy path OK: Jenkins on worker1 can run docker on the leader as 'deploy'"
 else
-  echo "  deploy path NOT working. Usual causes: the leader's security group does not allow port 22"
-  echo "  from worker1 (10.0.1.99/32), or the leader's host key was not trusted yet. After fixing,"
-  echo "  run this script again."
+  echo "  deploy path NOT working. Usual causes: the leader does not accept SSH from worker1 (on AWS:"
+  echo "  the leader's security group needs port 22 from worker1's private IP), or the leader's host key"
+  echo "  was not trusted yet. After fixing, run this script again."
 fi
 for host in "${LEADER}" "${WORKER}"; do
   echo
-  remote "${host}" "cd Sunrise-DevOps-L1 && sudo bash infra/check-host.sh"
+  remote "${host}" "cd Sunrise-DevOps-L1 && sudo SWARM_LEADER_IP='${LEADER_PRIVATE_IP}' bash infra/check-host.sh"
 done
 
 CURRENT="done"
@@ -110,6 +111,7 @@ cat <<EOF
 Jenkins:   http://${WORKER}:8090   unlock: ssh to worker1, then  sudo cat /var/lib/jenkins/secrets/initialAdminPassword
 SonarQube: http://${WORKER}:9000   admin / admin, change it at once
 API keys:  on the leader,  sudo cat /var/lib/sunrise-devops/api-keys.txt  -> password manager -> sudo shred -u that file
+App:       staging http://${LEADER}:8081, production http://${LEADER}:8080 (after the first deploys)
 Then follow README sections 3-6 (SonarQube, GitHub tokens, Jenkins, GitHub settings).
 Log saved to ${LOG}
 EOF
