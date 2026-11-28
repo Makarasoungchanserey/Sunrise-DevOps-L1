@@ -24,7 +24,7 @@ GitHub (GitFlow, PRs) --webhook--> Jenkins --> Trivy fs --> build + test + Sonar
 | `Dockerfile` | Multi-stage build, non-root ASP.NET runtime image |
 | `deploy/docker-stack.yml` | One Swarm stack file for staging and production |
 | `scripts/deploy.sh` | Rollout, smoke test and rollback, called by Jenkins |
-| `infra/*.sh` | Host setup scripts: Swarm nodes, Swarm leader, Jenkins + SonarQube (`ci-host-setup.sh`, run on worker1), health check; `local-vms.sh` creates two VMs on your Mac and `bootstrap.sh` runs every step over SSH |
+| `infra/*.sh` | Host setup scripts: Swarm nodes, Swarm leader, Jenkins + SonarQube (`ci-host-setup.sh`, run on worker1), health check; `local-vms.sh` creates two VMs on your Mac, `bootstrap.sh` runs every step over SSH, `configure-ci.sh` sets up SonarQube and Jenkins |
 | `.trivyignore` | Accepted risks, each with an owner and an expiry date |
 
 ## Local development
@@ -136,6 +136,19 @@ Each script can run again safely. The leader script saves the two API keys to
 `ci-host-setup.sh` also stores the leader's address in Jenkins as the global variable
 `SWARM_LEADER_IP`, which the Jenkinsfile deploys to.
 
+### 3–5. SonarQube, GitHub tokens and Jenkins in one command
+
+```bash
+bash infra/configure-ci.sh
+```
+
+It opens the three GitHub token pages with the settings filled in, then asks for the tokens and for
+new SonarQube and Jenkins admin passwords. Your typing is hidden, and the values never appear on a
+command line or in a log. It checks each token's access on GitHub, then sets up SonarQube through
+its Web API and Jenkins through a one-time start-up script (`infra/jenkins/sunrise-setup.groovy`),
+which wipes the secrets after applying them. It is safe to run again, for example to replace a token.
+Sections 3–5 below describe what it does, so you can check it or do it by hand.
+
 ### 3. SonarQube (http://<worker1>:9000)
 
 1. Log in as `admin` / `admin` and set a new password.
@@ -178,7 +191,7 @@ Give every token an expiry date and note it in your calendar.
    | `sonarqube-token` | Secret text | SonarQube token |
    | `swarm-deploy-ssh` | SSH Username with private key | user `deploy`, key from `sudo cat /root/sunrise-deploy-key/id_ed25519` |
 
-   Then delete the key file on worker1: `sudo shred -u /root/sunrise-deploy-key/id_ed25519`.
+   The key file stays on worker1, readable by root only, so the setup can run again.
    On the Mac, prefix worker1 commands with `multipass exec swarm-worker1 --`.
 3. **Manage Jenkins → System**:
    - **SonarQube servers**: name `SonarQube` (the Jenkinsfile uses this name), URL `http://localhost:9000`,
