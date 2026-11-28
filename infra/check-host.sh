@@ -8,6 +8,7 @@
 # keys or passwords, so the output is safe to share when asking for help.
 # =============================================================================
 set -uo pipefail
+cd /    # the jenkins checks below cannot read the caller's home folder
 line() { printf '%-28s %s\n' "$1" "$2"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
