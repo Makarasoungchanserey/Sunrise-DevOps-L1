@@ -26,6 +26,9 @@ PLUGIN_MANAGER_VERSION="2.16.0"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=infra/lib.sh
 source "${HERE}/lib.sh"
+# Some commands below run as the jenkins user, who cannot open the caller's home folder (Ubuntu home
+# folders are 0750), so work from / rather than from the repository checkout. All paths are absolute.
+cd /
 
 require_root
 require_ubuntu
@@ -167,11 +170,13 @@ if ! apt-cache show dotnet-sdk-10.0 >/dev/null 2>&1; then
 fi
 apt_install dotnet-sdk-10.0
 ok ".NET SDK $(dotnet --version)"
-if sudo -u jenkins -H env DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet tool list --global | grep -qi '^dotnet-sonarscanner '; then
-  sudo -u jenkins -H env DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet tool update --global dotnet-sonarscanner --version "${SONARSCANNER_VERSION}" >/dev/null
-else
-  sudo -u jenkins -H env DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet tool install --global dotnet-sonarscanner --version "${SONARSCANNER_VERSION}" >/dev/null
-fi
+jenkins_dotnet() {
+  sudo -u jenkins -H env DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_GENERATE_ASPNET_CERTIFICATE=false dotnet "$@"
+}
+# Reinstall every time: cheap, and it repairs a half-finished install from an earlier run.
+jenkins_dotnet tool uninstall --global dotnet-sonarscanner >/dev/null 2>&1 || true
+jenkins_dotnet tool install --global dotnet-sonarscanner --version "${SONARSCANNER_VERSION}" >/dev/null
+[[ -x /var/lib/jenkins/.dotnet/tools/dotnet-sonarscanner ]] || die "dotnet-sonarscanner did not install for the jenkins user"
 ok "dotnet-sonarscanner ${SONARSCANNER_VERSION} for the jenkins user (~/.dotnet/tools)"
 
 step "Trivy ${TRIVY_VERSION} (pinned, checksum verified)"
