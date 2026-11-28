@@ -1,0 +1,19 @@
+# Keep the build context small and free of secrets: only Directory.Build.props and src/ are needed
+.git
+.gitignore
+**/bin/
+**/obj/
+**/TestResults/
+tests
+reports
+.docker
+.vs
+.vscode
+.idea
+*.user
+Jenkinsfile
+deploy
+scripts
+infra
+secrets
+**/*.md

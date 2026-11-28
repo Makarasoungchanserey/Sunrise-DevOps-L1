@@ -21,3 +21,4 @@ secrets/
 *.pem
 *.key
 .env
+bootstrap.log
