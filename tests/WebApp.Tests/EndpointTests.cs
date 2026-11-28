@@ -57,6 +57,13 @@ public class EndpointTests(WebApplicationFactory<Program> factory) : IClassFixtu
     }
 
     [Fact]
+    public void Demo_a_failing_test_stops_the_pipeline()
+    {
+        // Fails on purpose for the live demo: Jenkins must stop at stage 3 and push nothing.
+        Assert.Equal(4, 2 + 3);
+    }
+
+    [Fact]
     public async Task Admin_info_requires_the_api_key()
     {
         var client = factory
