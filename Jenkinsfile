@@ -28,7 +28,9 @@ pipeline {
     REGISTRY      = 'ghcr.io'
     IMAGE_REPO    = 'ghcr.io/makarasoungchanserey/sunrise-devops-l1'     // must be lowercase
     SONAR_PROJECT = 'webapp'
-    SWARM_MANAGER = '10.0.0.110'                                         // Swarm leader, private IP
+    // Swarm leader's private IP: the Jenkins global variable SWARM_LEADER_IP, which
+    // infra/ci-host-setup.sh sets (local VMs or AWS); 10.0.0.110 if it is missing.
+    SWARM_MANAGER = "${env.SWARM_LEADER_IP ?: '10.0.0.110'}"
     SWARM_USER    = 'deploy'
     STACK_FILE    = 'deploy/docker-stack.yml'
     // ---------------------------------------------------------------------------
