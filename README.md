@@ -124,7 +124,7 @@ sudo SWARM_LEADER_IP=<leader private IP> bash infra/ci-host-setup.sh
 # leader: swarm, token rotation, deploy user, API-key secrets
 sudo ADVERTISE_ADDR=<leader private IP> bash infra/swarm-leader-setup.sh "ssh-ed25519 AAAA... jenkins-deploy"
 
-# worker1: only if it is not in the swarm yet, run the join command the leader printed
+# worker1: only if it is not in the swarm yet, run the join command from: sudo docker swarm join-token worker (on the leader)
 
 # both machines: a report that is safe to share
 sudo bash infra/check-host.sh
@@ -132,7 +132,7 @@ sudo bash infra/check-host.sh
 
 Each script can run again safely. The leader script saves the two API keys to
 `/var/lib/sunrise-devops/api-keys.txt` (root only): copy them to a password manager, then
-`sudo shred -u` the file. The join command it prints holds a secret token, so don't paste it anywhere.
+`sudo shred -u` the file. It never prints the Swarm join token; `bootstrap.sh` joins worker1 and then rotates the token.
 `ci-host-setup.sh` also stores the leader's address in Jenkins as the global variable
 `SWARM_LEADER_IP`, which the Jenkinsfile deploys to.
 

@@ -88,6 +88,9 @@ else
   remote "${WORKER}" "sudo docker swarm join --token '${token}' '${LEADER_PRIVATE_IP}:2377'"
   unset token
 fi
+# Rotate after use, so no working join token is left behind (joined nodes are not affected).
+remote "${LEADER}" "sudo docker swarm join-token --rotate -q worker >/dev/null"
+echo "  worker join token rotated"
 
 step "6/6 deploy path test and host reports"
 if remote "${WORKER}" "sudo ssh -i /root/sunrise-deploy-key/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes \
