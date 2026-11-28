@@ -24,7 +24,7 @@ GitHub (GitFlow, PRs) --webhook--> Jenkins --> Trivy fs --> build + test + Sonar
 | `Dockerfile` | Multi-stage build, non-root ASP.NET runtime image |
 | `deploy/docker-stack.yml` | One Swarm stack file for staging and production |
 | `scripts/deploy.sh` | Rollout, smoke test and rollback, called by Jenkins |
-| `infra/*.sh` | Host setup scripts: Swarm nodes, Swarm leader, Jenkins + SonarQube (`ci-host-setup.sh`, run on worker1), health check |
+| `infra/*.sh` | Host setup scripts: Swarm nodes, Swarm leader, Jenkins + SonarQube (`ci-host-setup.sh`, run on worker1), health check; `bootstrap.sh` runs them all from your laptop |
 | `.trivyignore` | Accepted risks, each with an owner and an expiry date |
 
 ## Local development
@@ -90,7 +90,16 @@ has an Elastic IP, and then the URLs below and the GitHub webhook need the new a
 
 ### 2. Run the scripts
 
-Clone this repository on both nodes (`git clone https://github.com/Makarasoungchanserey/Sunrise-DevOps-L1.git`),
+**One command from your laptop** (macOS or Linux) runs every step below over SSH, in order, and
+saves the output to `bootstrap.log` (no secrets in it):
+
+```bash
+git clone -b develop https://github.com/Makarasoungchanserey/Sunrise-DevOps-L1.git
+cd Sunrise-DevOps-L1
+bash infra/bootstrap.sh ~/path/to/your-ec2-key.pem      # SSH user: ubuntu (SSH_USER=... to change)
+```
+
+Or run them by hand: clone this repository on both nodes (`git clone https://github.com/Makarasoungchanserey/Sunrise-DevOps-L1.git`),
 `cd` into it, then:
 
 ```bash
