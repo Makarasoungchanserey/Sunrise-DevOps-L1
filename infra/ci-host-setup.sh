@@ -38,8 +38,6 @@ ip_re='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
 [[ ${SWARM_LEADER_IP} =~ ${ip_re} ]] || die "SWARM_LEADER_IP must be an IPv4 address"
 [[ ${JENKINS_PORT} != "8080" && ${JENKINS_PORT} != "8081" ]] \
   || die "JENKINS_PORT ${JENKINS_PORT} clashes with the app: Swarm publishes 8080 and 8081 on every node"
-# shellcheck disable=SC1091
-. /etc/os-release
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
 step "Memory and disk"

@@ -6,7 +6,7 @@
 #
 # - initialises the swarm on the private IP if this node is not in one yet
 # - rotates the worker and manager join tokens once: the course PDF printed a token
-# - prints the join command for worker1
+# - tells you how to get the join command for worker1 (the token itself is never printed)
 # - creates the 'deploy' user that Jenkins connects as, with Jenkins' public key
 # - creates the API-key secrets for staging and production (random; saved to a root-only file)
 #
@@ -51,9 +51,9 @@ else
   date -u +%FT%TZ > "${STATE_DIR}/tokens-rotated"
   ok "worker and manager join tokens rotated; the token in the PDF no longer works"
 fi
-echo "    To add worker1 (only if 'docker node ls' below does not list it), run on worker1."
-echo "    SENSITIVE: the line holds the join token; do not paste it into chats or documents:"
-echo "      sudo $(docker swarm join-token worker | grep -o 'docker swarm join .*')"
+# The join token is a secret, so it is never printed here; infra/bootstrap.sh joins worker1 itself.
+echo "    To add worker1 by hand (only if 'docker node ls' below does not list it), get the join"
+echo "    command on the leader with:  sudo docker swarm join-token worker   (it holds a secret token)"
 echo "    Never add worker1 as a manager: two managers tolerate no failure."
 
 step "Deploy user for Jenkins"

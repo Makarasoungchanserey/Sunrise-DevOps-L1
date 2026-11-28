@@ -11,17 +11,27 @@
 # Note: when it adds log rotation it restarts Docker, which restarts running containers.
 # =============================================================================
 set -euo pipefail
-NAME="${1:-}"
+NODE_NAME="${1:-}"
 # shellcheck source=infra/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-[[ ${NAME} =~ ^[a-z0-9-]{1,63}$ ]] || die "usage: sudo bash infra/swarm-node-setup.sh <hostname>   (swarm-leader or swarm-worker1)"
+[[ ${NODE_NAME} =~ ^[a-z0-9-]{1,63}$ ]] || die "usage: sudo bash infra/swarm-node-setup.sh <hostname>   (swarm-leader or swarm-worker1)"
 require_root
 require_ubuntu
 
 step "Hostname"
-hostnamectl set-hostname "${NAME}"
-ok "${NAME}"
+if [[ "$(hostname)" == "${NODE_NAME}" ]]; then
+  ok "${NODE_NAME}"
+else
+  old="$(hostname)"
+  hostnamectl set-hostname "${NODE_NAME}"
+  grep -qE "^127\.0\.1\.1[[:space:]]+${NODE_NAME}\$" /etc/hosts || printf '127.0.1.1 %s\n' "${NODE_NAME}" >> /etc/hosts
+  # Docker reads the hostname at start-up; restart it so Swarm shows the new name.
+  if systemctl is-active --quiet docker 2>/dev/null; then
+    systemctl restart docker
+  fi
+  ok "${NODE_NAME} (was ${old})"
+fi
 
 step "Base packages"
 apt-get update -qq
