@@ -1,0 +1,23 @@
+# .NET build output
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+
+# Pipeline output and local Docker logins
+reports/
+.docker/
+.docker-*/
+
+# Editors and OS files
+.vs/
+.vscode/
+.idea/
+.DS_Store
+
+# Never commit secrets
+secrets/
+*.pem
+*.key
+.env
