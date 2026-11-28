@@ -21,3 +21,5 @@ secrets/
 *.pem
 *.key
 .env
+bootstrap.log
+local-vms.env
