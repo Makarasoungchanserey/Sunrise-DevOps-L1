@@ -1,0 +1,81 @@
+# =============================================================================
+# deploy/docker-stack.yml - one Swarm manifest for both environments.
+# The Jenkins deploy stages export these variables and `docker stack deploy` substitutes them:
+#   staging:    STACK=webapp-staging PUBLISHED_PORT=8081 REPLICAS=1 ASPNETCORE_ENVIRONMENT=Staging    API_KEY_SECRET=webapp_staging_api_key_v1
+#   production: STACK=webapp-prod    PUBLISHED_PORT=8080 REPLICAS=2 ASPNETCORE_ENVIRONMENT=Production API_KEY_SECRET=webapp_prod_api_key_v1
+# Swarm ignores Compose's build:, restart: and container_name: - images come from the registry and
+# restarts from deploy.restart_policy.
+# =============================================================================
+services:
+  webapp:
+    image: ${IMAGE_REPO}:${IMAGE_TAG}
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT}
+    ports:
+      - target: 8080
+        published: ${PUBLISHED_PORT}
+        protocol: tcp
+        mode: ingress                 # routing mesh: the port answers on every node
+    networks:
+      - backend
+    secrets:
+      - source: api_key
+        target: App__ApiKey           # read by AddKeyPerFile("/run/secrets") as App:ApiKey
+        uid: "1654"
+        gid: "1654"
+        mode: 0400
+    user: "1654:1654"                 # the image's non-root 'app' user
+    read_only: true
+    cap_drop:
+      - ALL
+    volumes:
+      - type: tmpfs
+        target: /tmp
+        tmpfs:
+          size: 67108864              # 64 MiB
+    healthcheck:
+      # No curl in the image: bash opens a TCP socket to /healthz and expects HTTP 200.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    deploy:
+      replicas: ${REPLICAS}
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first            # the new task must be healthy before the old one stops
+        failure_action: rollback      # unhealthy new task -> Swarm restores the previous version
+        monitor: 30s
+        max_failure_ratio: 0
+      rollback_config:
+        parallelism: 1
+        order: start-first
+        failure_action: pause
+        monitor: 30s
+      restart_policy:
+        condition: any
+        delay: 5s
+        window: 30s
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+        reservations:
+          memory: 128M
+
+networks:
+  backend:
+    driver: overlay
+
+secrets:
+  api_key:
+    external: true                    # created once on the leader by infra/swarm-leader-setup.sh
+    name: ${API_KEY_SECRET}

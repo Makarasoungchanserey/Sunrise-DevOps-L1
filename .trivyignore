@@ -1,0 +1,6 @@
+# Accepted risks only. Each entry: a comment with owner, reason and ticket, then the ID with an expiry.
+# After the exp: date Trivy reports the finding again, so the decision gets reviewed.
+# No accepted risks yet. Example of the format (keep entries uncommented only when real):
+#
+# Owner: Makara | Reason: not reachable, the app never parses untrusted XML | Ticket: DEVOPS-12
+# CVE-YYYY-NNNNN exp:2027-01-31

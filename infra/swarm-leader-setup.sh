@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# =============================================================================
+# infra/swarm-leader-setup.sh - configure the Swarm LEADER (after swarm-node-setup.sh).
+#
+#   swarm-leader$ sudo bash infra/swarm-leader-setup.sh "ssh-ed25519 AAAA... jenkins-deploy"
+#
+# - initialises the swarm on the private IP if this node is not in one yet
+# - rotates the worker and manager join tokens once: the course PDF printed a token
+# - prints the join command for worker1
+# - creates the 'deploy' user that Jenkins connects as, with Jenkins' public key
+# - creates the API-key secrets for staging and production (random; each value shown once)
+#
+# Optional: ADVERTISE_ADDR=10.0.0.110 (the leader's private IP). Safe to run again.
+# =============================================================================
+set -euo pipefail
+PUBKEY="${1:-}"
+ADVERTISE_ADDR="${ADVERTISE_ADDR:-10.0.0.110}"
+STATE_DIR=/var/lib/sunrise-devops
+# shellcheck source=infra/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+require_root
+command -v docker >/dev/null 2>&1 || die "Docker is missing; run infra/swarm-node-setup.sh first"
+install -d -m 700 "${STATE_DIR}"
+
+step "Swarm"
+state="$(docker info --format '{{.Swarm.LocalNodeState}}')"
+case "${state}" in
+  inactive)
+    docker swarm init --advertise-addr "${ADVERTISE_ADDR}" >/dev/null
+    ok "swarm initialised, advertising ${ADVERTISE_ADDR}" ;;
+  active)
+    ok "swarm already active" ;;
+  *)
+    die "swarm state is '${state}'; check 'docker info' before continuing" ;;
+esac
+[[ "$(docker info --format '{{.Swarm.ControlAvailable}}')" == "true" ]] || die "this node is not a manager; run this script on the leader"
+addr="$(docker node inspect self --format '{{.ManagerStatus.Addr}}')"
+if [[ ${addr} == "${ADVERTISE_ADDR}:2377" ]]; then
+  ok "manager address ${addr}"
+else
+  warn "manager address is ${addr}, expected ${ADVERTISE_ADDR}:2377 (the leader's private IP)"
+fi
+
+step "Join tokens"
+if [[ -f ${STATE_DIR}/tokens-rotated ]]; then
+  ok "already rotated on $(cat "${STATE_DIR}/tokens-rotated")"
+else
+  docker swarm join-token --rotate -q worker >/dev/null
+  docker swarm join-token --rotate -q manager >/dev/null
+  date -u +%FT%TZ > "${STATE_DIR}/tokens-rotated"
+  ok "worker and manager join tokens rotated; the token in the PDF no longer works"
+fi
+echo "    To add worker1 (only if 'docker node ls' below does not list it), run on worker1."
+echo "    SENSITIVE: the line holds the join token; do not paste it into chats or documents:"
+echo "      sudo $(docker swarm join-token worker | grep -o 'docker swarm join .*')"
+echo "    Never add worker1 as a manager: two managers tolerate no failure."
+
+step "Deploy user for Jenkins"
+id deploy >/dev/null 2>&1 || adduser --disabled-password --gecos "" deploy >/dev/null
+usermod -aG docker deploy
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+auth=/home/deploy/.ssh/authorized_keys
+touch "${auth}"
+chown deploy:deploy "${auth}"
+chmod 600 "${auth}"
+if [[ -n ${PUBKEY} ]]; then
+  key_re='^ssh-(ed25519|rsa) [A-Za-z0-9+/=]+( [^[:cntrl:]]*)?$'
+  [[ ${PUBKEY} =~ ${key_re} ]] || die "the argument does not look like an SSH public key (ssh-ed25519 AAAA... comment)"
+  if grep -qxF "${PUBKEY}" "${auth}"; then
+    ok "Jenkins key already authorized for 'deploy'"
+  else
+    printf '%s\n' "${PUBKEY}" >> "${auth}"
+    ok "Jenkins key authorized for 'deploy'"
+  fi
+else
+  warn "no public key given; rerun with the key that infra/ci-host-setup.sh printed"
+fi
+
+step "Swarm secrets"
+for env in staging prod; do
+  name="webapp_${env}_api_key_v1"
+  if docker secret inspect "${name}" >/dev/null 2>&1; then
+    ok "${name} exists"
+  else
+    key="$(openssl rand -hex 24)"
+    printf '%s' "${key}" | docker secret create "${name}" - >/dev/null
+    ok "${name} created"
+    echo "    ONE-TIME VALUE, store it in your password manager and do not paste it anywhere: ${key}"
+  fi
+done
+
+step "Nodes"
+docker node ls

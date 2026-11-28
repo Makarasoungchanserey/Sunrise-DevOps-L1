@@ -1,0 +1,13 @@
+workflow-aggregator
+git
+github-branch-source
+basic-branch-build-strategies
+sonar
+credentials-binding
+ssh-agent
+lockable-resources
+mstest
+timestamper
+ansicolor
+ws-cleanup
+pipeline-graph-view
