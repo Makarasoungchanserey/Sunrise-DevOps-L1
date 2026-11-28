@@ -110,8 +110,9 @@ sudo bash infra/swarm-leader-setup.sh "ssh-ed25519 AAAA... jenkins-deploy"
 sudo bash infra/check-host.sh
 ```
 
-Each script can run again safely. The leader script prints each API key once; keep them in a password
-manager. The join command it prints holds a secret token, so don't paste it anywhere.
+Each script can run again safely. The leader script saves the two API keys to
+`/var/lib/sunrise-devops/api-keys.txt` (root only): copy them to a password manager, then
+`sudo shred -u` the file. The join command it prints holds a secret token, so don't paste it anywhere.
 
 ### 3. SonarQube (http://3.85.110.123:9000)
 

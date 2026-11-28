@@ -8,7 +8,7 @@
 # - rotates the worker and manager join tokens once: the course PDF printed a token
 # - prints the join command for worker1
 # - creates the 'deploy' user that Jenkins connects as, with Jenkins' public key
-# - creates the API-key secrets for staging and production (random; each value shown once)
+# - creates the API-key secrets for staging and production (random; saved to a root-only file)
 #
 # Optional: ADVERTISE_ADDR=10.0.0.110 (the leader's private IP). Safe to run again.
 # =============================================================================
@@ -78,6 +78,7 @@ else
 fi
 
 step "Swarm secrets"
+keyfile="${STATE_DIR}/api-keys.txt"
 for env in staging prod; do
   name="webapp_${env}_api_key_v1"
   if docker secret inspect "${name}" >/dev/null 2>&1; then
@@ -85,10 +86,15 @@ for env in staging prod; do
   else
     key="$(openssl rand -hex 24)"
     printf '%s' "${key}" | docker secret create "${name}" - >/dev/null
-    ok "${name} created"
-    echo "    ONE-TIME VALUE, store it in your password manager and do not paste it anywhere: ${key}"
+    # Swarm never shows a secret's value again, so keep it in a root-only file, not on screen.
+    (umask 077 && printf '%s=%s\n' "${name}" "${key}" >> "${keyfile}")
+    ok "${name} created; value saved to ${keyfile}"
   fi
 done
+if [[ -f ${keyfile} ]]; then
+  echo "    Read with: sudo cat ${keyfile}"
+  echo "    Copy the values to your password manager, then: sudo shred -u ${keyfile}"
+fi
 
 step "Nodes"
 docker node ls
