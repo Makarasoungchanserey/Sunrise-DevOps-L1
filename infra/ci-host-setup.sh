@@ -1,21 +1,25 @@
 #!/usr/bin/env bash
 # =============================================================================
-# infra/ci-host-setup.sh - build the CI host: Jenkins LTS, Docker, .NET 10 SDK,
+# infra/ci-host-setup.sh - set up the CI tools: Jenkins LTS, Docker, .NET 10 SDK,
 # SonarScanner for .NET, Trivy and SonarQube Community Build (+ PostgreSQL).
 #
-#   ci-host$ sudo bash infra/ci-host-setup.sh
+# This project runs them on swarm-worker1, next to the app (after swarm-node-setup.sh):
+#   swarm-worker1$ sudo bash infra/ci-host-setup.sh
+# The script works unchanged on a dedicated CI instance too.
 #
-# Ubuntu 24.04 (or 22.04), 4 vCPU / 16 GB RAM recommended, 8 GB minimum, 50 GB disk.
+# Ubuntu 24.04 (or 22.04). 8 GB RAM recommended (t3.large); with 4 GB the script adds a 4 GB
+# swap file; below that it stops. 20 GB or more free disk.
+# Jenkins listens on 8090 because the app's 8080/8081 are published on every Swarm node.
 # Optional overrides:
 #   SWARM_LEADER_IP=10.0.0.110   leader's private IP (for Jenkins' SSH known_hosts)
-#   JENKINS_PORT=8080            use e.g. 8090 if Jenkins must share a host with the app
+#   JENKINS_PORT=8090            any free port except 8080/8081
 #   TRIVY_VERSION=0.76.1         pin a current release; never 0.69.4 (CVE-2026-33634)
 #   SONARSCANNER_VERSION=12.1.0  needs SonarQube Server 2025.1+ / Community Build 25.1+
 # Safe to run again.
 # =============================================================================
 set -euo pipefail
 SWARM_LEADER_IP="${SWARM_LEADER_IP:-10.0.0.110}"
-JENKINS_PORT="${JENKINS_PORT:-8080}"
+JENKINS_PORT="${JENKINS_PORT:-8090}"
 TRIVY_VERSION="${TRIVY_VERSION:-0.76.1}"
 SONARSCANNER_VERSION="${SONARSCANNER_VERSION:-12.1.0}"
 PLUGIN_MANAGER_VERSION="2.16.0"
@@ -27,9 +31,39 @@ require_root
 require_ubuntu
 [[ ${TRIVY_VERSION} != "0.69.4" ]] || die "Trivy 0.69.4 was a malicious release (CVE-2026-33634); pick another version"
 [[ ${JENKINS_PORT} =~ ^[0-9]{2,5}$ ]] || die "JENKINS_PORT must be a port number"
+[[ ${JENKINS_PORT} != "8080" && ${JENKINS_PORT} != "8081" ]] \
+  || die "JENKINS_PORT ${JENKINS_PORT} clashes with the app: Swarm publishes 8080 and 8081 on every node"
 # shellcheck disable=SC1091
 . /etc/os-release
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+
+step "Memory and disk"
+mem_mb=$(( $(awk '/^MemTotal:/{print $2}' /proc/meminfo) / 1024 ))
+swap_mb=$(( $(awk '/^SwapTotal:/{print $2}' /proc/meminfo) / 1024 ))
+if (( mem_mb < 3500 )); then
+  die "${mem_mb} MB RAM is too little for Jenkins + SonarQube; resize this instance (t3.large, 8 GB, recommended)"
+elif (( mem_mb < 7500 )); then
+  if (( swap_mb == 0 )); then
+    fallocate -l 4G /swapfile
+    chmod 600 /swapfile
+    mkswap /swapfile >/dev/null
+    swapon /swapfile
+    grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf
+    ok "added a 4 GB swap file"
+  else
+    ok "${swap_mb} MB swap already present"
+  fi
+  warn "${mem_mb} MB RAM works with swap, but builds will be slow; 8 GB is recommended"
+else
+  ok "${mem_mb} MB RAM"
+fi
+free_gb="$(df -BG --output=avail / | tail -n 1 | tr -dc '0-9')"
+if (( free_gb >= 20 )); then
+  ok "${free_gb} GB free on /"
+else
+  warn "only ${free_gb} GB free on /; 20 GB or more is recommended (images, SonarQube data, Trivy database)"
+fi
 
 step "Base packages"
 apt-get update -qq
@@ -39,6 +73,18 @@ ok "$(java -version 2>&1 | head -n 1)"
 step "Docker Engine"
 install_docker
 configure_docker_logs
+if [[ "$(docker info --format '{{.Swarm.ControlAvailable}}' 2>/dev/null)" == "true" ]]; then
+  warn "this node is a Swarm manager: builds here can stall the swarm, and the jenkins user's Docker access could change the whole cluster. swarm-worker1 is the recommended place."
+fi
+install -d -m 755 /etc/cron.weekly
+cat > /etc/cron.weekly/docker-builder-prune <<'EOF'
+#!/bin/sh
+# Written by infra/ci-host-setup.sh: drop Docker build cache older than a week.
+# Build cache only: images used by Swarm services and containers are not touched.
+docker builder prune -f --filter until=168h >/dev/null 2>&1
+EOF
+chmod 755 /etc/cron.weekly/docker-builder-prune
+ok "weekly build-cache cleanup scheduled"
 
 step "Jenkins LTS"
 if dpkg -s jenkins >/dev/null 2>&1; then
@@ -200,7 +246,7 @@ elif ssh-keyscan -T 5 -t ed25519 "${SWARM_LEADER_IP}" > "${keydir}/leader_hostke
   ok "leader host key trusted: $(ssh-keygen -lf "${keydir}/leader_hostkey" | awk '{print $2}')"
   echo "    Compare with the leader: sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
 else
-  warn "could not reach ${SWARM_LEADER_IP}:22; allow SSH from this host in sg-swarm, then rerun"
+  warn "could not reach ${SWARM_LEADER_IP}:22; allow SSH from this host's private IP in the leader's security group, then rerun"
 fi
 chown jenkins:jenkins "${known}"
 chmod 600 "${known}"

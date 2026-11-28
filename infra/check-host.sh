@@ -13,7 +13,8 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 echo "== $(hostname) | $(. /etc/os-release && echo "${PRETTY_NAME}") | $(date -u +%FT%TZ)"
 line "clock synchronized" "$(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo unknown)"
-line "memory / disk (/)" "$(free -h | awk '/^Mem:/{print $2" total, "$7" available"}') / $(df -h / | awk 'NR==2{print $4" free"}')"
+line "memory" "$(free -h | awk '/^Mem:/{print $2" total, "$7" available"}'); swap $(free -h | awk '/^Swap:/{print $2}')"
+line "disk (/)" "$(df -h / | awk 'NR==2{print $4" free of "$2}')"
 
 if have docker; then
   line "docker" "$(docker version --format '{{.Server.Version}}' 2>/dev/null || echo 'installed, daemon not reachable')"

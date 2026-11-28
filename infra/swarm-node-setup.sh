@@ -41,5 +41,6 @@ step "Swarm state"
 ok "this node: $(docker info --format '{{.Swarm.LocalNodeState}}')"
 
 step "Next"
+echo "    Worker1: sudo bash infra/ci-host-setup.sh   (Jenkins + SonarQube; prints a public key)"
 echo "    Leader:  sudo bash infra/swarm-leader-setup.sh \"<public key printed by infra/ci-host-setup.sh>\""
 echo "    Worker1: run the 'docker swarm join' command that swarm-leader-setup.sh prints (skip if already joined)"

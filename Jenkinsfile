@@ -105,8 +105,11 @@ pipeline {
             echo "--- lint (whitespace/formatting)"
             dotnet format whitespace . --folder --verify-no-changes
             echo "--- SonarQube begin"
+            # sonar.qualitygate.wait: the end step polls SonarQube for the gate result, so SonarQube
+            # needs no webhook back to Jenkins (it refuses private addresses such as 10.x by default).
             dotnet sonarscanner begin /k:"$SONAR_PROJECT" /v:"$IMAGE_TAG" \
               /d:sonar.host.url="$SONAR_HOST_URL" /d:sonar.token="$SONAR_AUTH_TOKEN" \
+              /d:sonar.qualitygate.wait=true /d:sonar.qualitygate.timeout=600 \
               /d:sonar.cs.opencover.reportsPaths="TestResults/**/coverage.opencover.xml" \
               /d:sonar.cs.vstest.reportsPaths="TestResults/*.trx"
             echo "--- restore, build, unit tests with coverage"
@@ -115,8 +118,6 @@ pipeline {
             dotnet test "$SOLUTION" -c Release --no-build \
               --logger trx --results-directory TestResults \
               --collect:"XPlat Code Coverage;Format=opencover"
-            echo "--- SonarQube end (uploads the analysis)"
-            dotnet sonarscanner end /d:sonar.token="$SONAR_AUTH_TOKEN"
           '''
         }
       }
@@ -126,9 +127,15 @@ pipeline {
     }
 
     stage('Quality Gate') {
+      options { timeout(time: 15, unit: 'MINUTES') }
       steps {
-        timeout(time: 10, unit: 'MINUTES') {
-          waitForQualityGate abortPipeline: true          // SonarQube calls back via its webhook
+        withSonarQubeEnv('SonarQube') {
+          sh '''
+            set +x
+            export PATH="$PATH:$HOME/.dotnet/tools"
+            # Uploads the analysis, then waits for SonarQube's verdict: a failed gate fails this stage.
+            dotnet sonarscanner end /d:sonar.token="$SONAR_AUTH_TOKEN"
+          '''
         }
       }
     }
