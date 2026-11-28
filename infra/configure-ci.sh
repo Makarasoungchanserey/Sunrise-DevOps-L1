@@ -109,10 +109,6 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   fi
 fi
 echo
-ask_secret GH_CHECKOUT "Token 1, sunrise-jenkins (github_pat_...)"
-ask_secret GH_PUSH "Token 2, sunrise-ghcr-push (ghp_...)"
-ask_secret GH_PULL "Token 3, sunrise-ghcr-pull (ghp_...)"
-
 gh_get() {   # $1: token, $2: API path -> prints "HTTP-status scopes login"
   local headers body code scopes login
   headers="$(mktemp)"
@@ -122,21 +118,47 @@ gh_get() {   # $1: token, $2: API path -> prints "HTTP-status scopes login"
   scopes="$(tr -d '\r' < "${headers}" | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: *//p' | tr -d ' ')"
   login="$(printf '%s' "${body}" | sed -n 's/.*"login": *"\([^"]*\)".*/\1/p' | head -n 1)"
   rm -f "${headers}"
-  printf '%s %s %s' "${code}" "${scopes:--}" "${login:--}"
+  printf '%s %s %s' "${code:-000}" "${scopes:--}" "${login:--}"
 }
-read -r code _ GH_USER <<< "$(gh_get "${GH_CHECKOUT}" /user)"
-[[ ${code} == 200 && ${GH_USER} != "-" ]] || die "token 1 was refused by GitHub (HTTP ${code})"
-read -r code _ _ <<< "$(gh_get "${GH_CHECKOUT}" "/repos/${OWNER}/${REPO}")"
-[[ ${code} == 200 ]] || die "token 1 cannot read ${OWNER}/${REPO} (HTTP ${code}); check its repository access"
+refused() {   # $1: token, $2: expected prefix, $3: HTTP status. Shows only the length and the prefix.
+  if [[ $3 == 000 ]]; then
+    echo "    Could not reach GitHub (no answer). Check the Mac's internet connection."
+    return
+  fi
+  echo "    GitHub did not accept this token (HTTP $3). What you pasted is ${#1} characters long and starts"
+  echo "    with '${1:0:4}'; it should start with '$2' (fine-grained tokens are 93 characters, classic ones 40)."
+  echo "    Copy the token again: GitHub shows it only once, so if"
+  echo "    that page is closed, open the token in GitHub settings and click Regenerate."
+}
+
+echo "    Paste each token when asked. Each one is checked right away; you can paste it again if needed."
+while true; do
+  ask_secret GH_CHECKOUT "Token 1, sunrise-jenkins (github_pat_...)"
+  read -r code _ GH_USER <<< "$(gh_get "${GH_CHECKOUT}" /user)"
+  if [[ ${code} != 200 || ${GH_USER} == "-" ]]; then refused "${GH_CHECKOUT}" github_pat_ "${code}"; continue; fi
+  read -r code _ _ <<< "$(gh_get "${GH_CHECKOUT}" "/repos/${OWNER}/${REPO}")"
+  if [[ ${code} == 200 ]]; then break; fi
+  echo "    The token is valid but cannot read ${OWNER}/${REPO} (HTTP ${code}): give it access to that repository."
+done
 ok "token 1 works for ${OWNER}/${REPO} (user ${GH_USER})"
-read -r code scopes _ <<< "$(gh_get "${GH_PUSH}" /user)"
-[[ ${code} == 200 ]] || die "token 2 was refused by GitHub (HTTP ${code})"
-[[ ",${scopes}," == *",write:packages,"* ]] || die "token 2 lacks write:packages (it has: ${scopes})"
+
+while true; do
+  ask_secret GH_PUSH "Token 2, sunrise-ghcr-push (ghp_...)"
+  read -r code scopes _ <<< "$(gh_get "${GH_PUSH}" /user)"
+  if [[ ${code} != 200 ]]; then refused "${GH_PUSH}" ghp_ "${code}"; continue; fi
+  if [[ ",${scopes}," == *",write:packages,"* ]]; then break; fi
+  echo "    This token lacks write:packages (it has: ${scopes}). Make one with write:packages, then paste it."
+done
 if [[ ",${scopes}," == *",repo,"* ]]; then warn "token 2 also has the broad 'repo' scope; consider a new token with write:packages only"; fi
 ok "token 2 has write:packages"
-read -r code scopes _ <<< "$(gh_get "${GH_PULL}" /user)"
-[[ ${code} == 200 ]] || die "token 3 was refused by GitHub (HTTP ${code})"
-[[ ",${scopes}," == *",read:packages,"* ]] || die "token 3 lacks read:packages (it has: ${scopes})"
+
+while true; do
+  ask_secret GH_PULL "Token 3, sunrise-ghcr-pull (ghp_...)"
+  read -r code scopes _ <<< "$(gh_get "${GH_PULL}" /user)"
+  if [[ ${code} != 200 ]]; then refused "${GH_PULL}" ghp_ "${code}"; continue; fi
+  if [[ ",${scopes}," == *",read:packages,"* ]]; then break; fi
+  echo "    This token lacks read:packages (it has: ${scopes}). Make one with read:packages, then paste it."
+done
 if [[ ",${scopes}," == *",write:packages,"* || ",${scopes}," == *",repo,"* ]]; then
   warn "token 3 can do more than pull images (scopes: ${scopes}); read:packages alone is enough"
 fi
