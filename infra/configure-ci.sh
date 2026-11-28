@@ -134,8 +134,14 @@ refused() {   # $1: token, $2: expected prefix, $3: HTTP status. Shows only the 
 echo "    Paste each token when asked. Each one is checked right away; you can paste it again if needed."
 while true; do
   ask_secret GH_CHECKOUT "Token 1, sunrise-jenkins (github_pat_...)"
-  read -r code _ GH_USER <<< "$(gh_get "${GH_CHECKOUT}" /user)"
+  read -r code scopes GH_USER <<< "$(gh_get "${GH_CHECKOUT}" /user)"
   if [[ ${code} != 200 || ${GH_USER} == "-" ]]; then refused "${GH_CHECKOUT}" github_pat_ "${code}"; continue; fi
+  if [[ ${scopes} != "-" || ${GH_CHECKOUT} != github_pat_* ]]; then
+    echo "    This is a classic token (scopes: ${scopes}). Token 1 must be the fine-grained sunrise-jenkins token,"
+    echo "    limited to ${REPO}, so that Jenkins cannot touch your other repositories. Make it here:"
+    echo "    ${fine_url}"
+    continue
+  fi
   read -r code _ _ <<< "$(gh_get "${GH_CHECKOUT}" "/repos/${OWNER}/${REPO}")"
   if [[ ${code} == 200 ]]; then break; fi
   echo "    The token is valid but cannot read ${OWNER}/${REPO} (HTTP ${code}): give it access to that repository."
@@ -152,6 +158,7 @@ extra_scopes() {   # $1: allowed scopes, $2: the token's scopes (both comma list
 
 while true; do
   ask_secret GH_PUSH "Token 2, sunrise-ghcr-push (ghp_...)"
+  if [[ ${GH_PUSH} == "${GH_CHECKOUT}" ]]; then echo "    That is token 1 again. Token 2 is a separate classic token."; continue; fi
   read -r code scopes _ <<< "$(gh_get "${GH_PUSH}" /user)"
   if [[ ${code} != 200 ]]; then refused "${GH_PUSH}" ghp_ "${code}"; continue; fi
   if [[ ",${scopes}," != *",write:packages,"* ]]; then
@@ -169,6 +176,7 @@ ok "token 2 has write:packages"
 
 while true; do
   ask_secret GH_PULL "Token 3, sunrise-ghcr-pull (ghp_...)"
+  if [[ ${GH_PULL} == "${GH_CHECKOUT}" || ${GH_PULL} == "${GH_PUSH}" ]]; then echo "    That token was already used above. Token 3 is a separate read-only token."; continue; fi
   read -r code scopes _ <<< "$(gh_get "${GH_PULL}" /user)"
   if [[ ${code} != 200 ]]; then refused "${GH_PULL}" ghp_ "${code}"; continue; fi
   [[ ${scopes} == "read:packages" ]] && break
