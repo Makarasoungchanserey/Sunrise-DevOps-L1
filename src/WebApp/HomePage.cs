@@ -22,7 +22,7 @@ public static class HomePage
               <title>Sunrise {{version}}</title>
               <style>
                 body { margin: 0; min-height: 100vh; display: grid; place-items: center;
-                       font-family: system-ui, sans-serif; background: #699638; color: #f7f7f4; }
+                       font-family: system-ui, sans-serif; background: #99cb1b; color: #f7f7f4; }
                 main { text-align: center; }
                 h1 { font-size: 3rem; margin: 0 0 .5rem; }
                 .tagline { margin: 0 0 1rem; color: #c9d3e0; font-size: 1.1rem; }
