@@ -22,10 +22,9 @@ public static class HomePage
               <title>Sunrise {{version}}</title>
               <style>
                 body { margin: 0; min-height: 100vh; display: grid; place-items: center;
-                       font-family: system-ui, sans-serif; background: #0e1a2b; color: #f7f7f4; }
+                       font-family: system-ui, sans-serif; background: #4ab063; color: #f7f7f4; }
                 main { text-align: center; }
                 h1 { font-size: 3rem; margin: 0 0 .5rem; }
-                .tagline { margin: 0 0 1rem; color: #c9d3e0; font-size: 1.1rem; }
                 .version { font-size: 2rem; color: #8fb3f7; }
                 dl { display: grid; grid-template-columns: auto auto; gap: .4rem 1rem;
                      justify-content: center; margin-top: 1.5rem; color: #c9d3e0; }
@@ -36,7 +35,6 @@ public static class HomePage
             <body>
               <main>
                 <h1>Sunrise</h1>
-                <p class="tagline">Gated CI/CD &middot; GitHub &rarr; Jenkins &rarr; SonarQube &rarr; Trivy &rarr; Docker Swarm</p>
                 <div class="version">{{version}}</div>
                 <dl>
                   <dt>Container</dt><dd>{{host}}</dd>
