@@ -218,7 +218,7 @@ pipeline {
         lock(resource: 'swarm-webapp-prod')
       }
       input {
-        message "Deploy ${env.IMAGE_TAG} to production (webapp-prod, port 8080)?"
+        message "Deploy ${env.TAG_NAME} to production (webapp-prod, port 8080)?"   // TAG_NAME is set before the stage starts; IMAGE_TAG is not
         ok 'Deploy'
         submitter 'admin'                           // «CUSTOMIZE» Jenkins user IDs allowed to approve
       }
